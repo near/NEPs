@@ -60,6 +60,7 @@ Changes to the protocol specification and standards are called NEAR Enhancement 
 | [0641](https://github.com/near/NEPs/blob/master/neps/nep-0641.md) | Offchain Authorizations for Smart Contracts                       | @frol @ mitinarseny                               | Final      |
 | [0645](https://github.com/near/NEPs/blob/master/neps/nep-0645.md) | ML-DSA-65 Post-Quantum Transaction Signatures                     | @Wiezzel                                          | Final      |
 | [0649](https://github.com/near/NEPs/blob/master/neps/nep-0649.md) | Deterministic ML-DSA-65 Key Derivation from BIP-39 Seeds (SLIP-10) | @vsavchyn-dev                                    | Final      |
+| [0671](https://github.com/near/NEPs/blob/master/neps/nep-0671.md) | Sealed Transferable Token                                         | @successaje                                       | Draft      |
 
 
 ## Specification
