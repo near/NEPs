@@ -228,9 +228,9 @@ If all three hold, no one who held the token before can sign for what it control
     [threat model](https://github.com/successaje/bearer/blob/main/docs/THREAT_MODEL.md), as sandbox
     tests against the locked wasm and unit tests for path uniqueness and payload building;
   - rule 8 has a test that the wasm exports exactly the expected methods.
-- **Clients:** [`@bearervault/sdk`](https://www.npmjs.com/package/@bearervault/sdk) (`checkSeal` runs
+- **Clients:** [`@bearervault/sdk`](https://github.com/successaje/bearer/tree/main/packages/sdk) on npm (`checkSeal` runs
   the receiver's check, on testnet or mainnet), an MCP server for agents
-  ([`@bearervault/mcp`](https://www.npmjs.com/package/@bearervault/mcp)), and a public JSON check
+  (on npm as [`@bearervault/mcp`](https://github.com/successaje/bearer/tree/main/packages/mcp)), and a public JSON check
   and badge (`https://bearervault.xyz/api/seal/<id>`, testnet).
 - **Contracts that hold tokens:** a market's escrow, a lending contract, a scheduled hand-over and a
   dead man's switch in the same repository, and a challenge contract that pays a token as a prize in
