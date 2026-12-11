@@ -5,6 +5,9 @@ on:
     branches: [master, main]
   merge_group:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}-${{ github.workflow }}
   cancel-in-progress: true
@@ -14,30 +17,41 @@ jobs:
     name: markdown-lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # lint only changed files
-      - uses: tj-actions/changed-files@v46
-        id: changed-files
-        with:
-          files: "**/*.md"
-          separator: ","
+      - name: Find changed markdown files
+        id: changed
+        env:
+          BASE_REF: ${{ github.base_ref || 'master' }}
+        run: |
+          files=$(git diff --name-only --diff-filter=ACMR "origin/${BASE_REF}...HEAD" -- '*.md')
+          {
+            echo "files<<EOF"
+            echo "$files"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$files" ]; then
+            echo "any_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "any_changed=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: DavidAnson/markdownlint-cli2-action@v19
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed.outputs.any_changed == 'true'
         with:
           config: .markdownlint.json
-          globs: |
-            ${{ steps.changed-files.outputs.all_changed_files }}
-          separator: ","
+          globs: ${{ steps.changed.outputs.files }}
 
   markdown-link-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@master
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: gaurav-nelson/github-action-markdown-link-check@v1
         with:
           use-quiet-mode: "yes"
-          #        use-verbose-mode: 'yes'
           config-file: ".mlc_config.json"
-          folder-path: "neps"
+          folder-path: "."
+          check-modified-files-only: "yes"
+          base-branch: "master"

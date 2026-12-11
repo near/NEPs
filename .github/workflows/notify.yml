@@ -1,0 +1,138 @@
+name: Notify NEP Channels
+
+on:
+  pull_request_target:
+    types: [opened, ready_for_review, labeled]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  notify:
+    if: >-
+      (github.event.action == 'opened' && !github.event.pull_request.draft) ||
+      github.event.action == 'ready_for_review' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'last-call')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          ZULIP_SITE: ${{ secrets.ZULIP_SITE }}
+          ZULIP_BOT_EMAIL: ${{ secrets.ZULIP_BOT_EMAIL }}
+          ZULIP_BOT_API_KEY: ${{ secrets.ZULIP_BOT_API_KEY }}
+          ZULIP_STREAM: ${{ vars.ZULIP_STREAM || 'NEPs' }}
+          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
+          ANNOUNCE_WEBHOOK_URL: ${{ secrets.ANNOUNCE_WEBHOOK_URL }}
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+            const addedNums = new Set();
+            const updatedNums = new Set();
+            for (const f of files) {
+              const md = f.filename.match(/^neps\/nep-(\d+)\.md$/);
+              if (md) {
+                const num = Number.parseInt(md[1], 10);
+                if (f.status === 'added') {
+                  addedNums.add(num === 0 ? pr.number : num);
+                } else if (num > 0) {
+                  updatedNums.add(num);
+                }
+                continue;
+              }
+              const asset = f.filename.match(/^neps\/assets\/nep-(\d+)\//);
+              if (asset) {
+                const num = Number.parseInt(asset[1], 10);
+                if (num > 0) updatedNums.add(num);
+              }
+            }
+            const isNew = addedNums.size > 0;
+            const nepNums = [...(isNew ? addedNums : updatedNums)].sort((a, b) => a - b);
+            if (nepNums.length === 0) {
+              core.info('PR does not touch any neps/nep-XXXX files; skipping.');
+              return;
+            }
+            const nepLabel = nepNums.map((n) => `NEP-${n}`).join(', ');
+            const isLastCall = context.payload.action === 'labeled';
+            const subject = isLastCall
+              ? `[${nepLabel} Last Call] ${pr.title}`
+              : isNew
+                ? `[New ${nepLabel}] ${pr.title}`
+                : `[${nepLabel} Update] ${pr.title}`;
+            const lead = isLastCall
+              ? `${isNew ? '' : 'Update to '}**${nepLabel}** entered **Last Call** (3 business days to raise a blocking objection):`
+              : isNew
+                ? `**${nepLabel}** is ready for review:`
+                : `Update to **${nepLabel}** is ready for review:`;
+            const body = [
+              lead,
+              '',
+              `- **Title:** ${pr.title}`,
+              `- **Author:** @${pr.user.login}`,
+              `- **PR:** ${pr.html_url}`,
+            ].join('\n');
+
+            let sent = 0;
+
+            if (process.env.ZULIP_SITE && process.env.ZULIP_BOT_EMAIL && process.env.ZULIP_BOT_API_KEY) {
+              const auth = Buffer.from(`${process.env.ZULIP_BOT_EMAIL}:${process.env.ZULIP_BOT_API_KEY}`).toString('base64');
+              const hasPrefix = nepNums.length === 1 && new RegExp(`^NEP-0*${nepNums[0]}\\b`, 'i').test(pr.title);
+              const rawTopic = hasPrefix ? pr.title : `${nepLabel}: ${pr.title}`;
+              const topic = rawTopic.slice(0, 60);
+              const params = new URLSearchParams({
+                type: 'stream',
+                to: process.env.ZULIP_STREAM,
+                topic,
+                content: body,
+              });
+              const res = await fetch(`${process.env.ZULIP_SITE.replace(/\/$/, '')}/api/v1/messages`, {
+                method: 'POST',
+                headers: {
+                  Authorization: `Basic ${auth}`,
+                  'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: params.toString(),
+              });
+              if (!res.ok) throw new Error(`Zulip post failed (${res.status}): ${await res.text()}`);
+              sent++;
+            }
+
+            if (process.env.BUTTONDOWN_API_KEY) {
+              const res = await fetch('https://api.buttondown.com/v1/emails', {
+                method: 'POST',
+                headers: {
+                  Authorization: `Token ${process.env.BUTTONDOWN_API_KEY}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ subject, body, status: 'about_to_send' }),
+              });
+              if (!res.ok) throw new Error(`Buttondown post failed (${res.status}): ${await res.text()}`);
+              sent++;
+            }
+
+            if (process.env.ANNOUNCE_WEBHOOK_URL) {
+              const res = await fetch(process.env.ANNOUNCE_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  event: isLastCall ? 'last-call' : 'review',
+                  pr_number: pr.number,
+                  title: pr.title,
+                  author: pr.user.login,
+                  url: pr.html_url,
+                  subject,
+                  body,
+                }),
+              });
+              if (!res.ok) throw new Error(`Announce webhook failed (${res.status}): ${await res.text()}`);
+              sent++;
+            }
+
+            if (sent === 0) {
+              core.info('No notification secrets configured; skipping.');
+            }
