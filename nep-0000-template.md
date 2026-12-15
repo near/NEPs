@@ -4,6 +4,7 @@ Title: Short Descriptive Title
 Authors: Author Name (@github-handle)
 Status: Draft
 Type: Protocol | Contract | Wallet | Meta
+Version: 1.0.0
 TargetRelease: nearcore 2.XX / PVXX (Protocol NEPs only; omit otherwise)
 Requires: (optional)
 Created: YYYY-MM-DD
@@ -49,6 +50,28 @@ The keywords "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SH
 ## Alternatives Considered
 
 <!-- Brief notes on rejected designs and why. -->
+
+## Changelog
+
+<!-- Historical record of how this NEP evolved. Start at 1.0.0 and follow Semantic Versioning (https://semver.org/) for subsequent updates. Reviewers and the author summarize key benefits and concerns raised during review before merge. -->
+
+### 1.0.0 - Initial Version
+
+> Context about when and who approved this NEP version.
+
+#### Benefits
+
+- Benefit 1
+- Benefit 2
+
+#### Concerns
+
+> Status: New | Ongoing | Resolved
+
+|   # | Concern | Resolution | Status |
+| --: | :------ | :--------- | -----: |
+|   1 |         |            |        |
+|   2 |         |            |        |
 
 ## Copyright
 
