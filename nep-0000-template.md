@@ -3,7 +3,7 @@ NEP: 0
 Title: Short Descriptive Title
 Authors: Author Name (@github-handle)
 Status: Draft
-Type: Protocol | Contract | Wallet | Meta
+Type: Protocol | Contract | Wallet
 Version: 1.0.0
 TargetRelease: nearcore 2.XX / PVXX (Protocol NEPs only; omit otherwise)
 Requires: (optional)
@@ -21,13 +21,13 @@ LastUpdated: YYYY-MM-DD
 
 ## Client Impact
 
-<!-- Check every box that applies. If any box is checked, tag @near/devex on the PR. -->
+<!-- Check every box that applies. If any client is affected, tag @near/devex on the PR. -->
 
 - [ ] New or changed VM host functions
 - [ ] Transaction, action, receipt, account ID, or key/signature format changes
 - [ ] Public JSON-RPC endpoints, schemas, or error variants
 - [ ] SDK (`near-sdk-rs`), client (`near-kit`, `near-api-js`, `py-near`), wallet, or indexer changes
-- [ ] None (protocol-internal or docs/meta only)
+- [ ] None (protocol-internal or documentation only)
 
 ## Motivation
 

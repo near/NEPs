@@ -16,13 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v7
-        env:
-          ZULIP_SITE: ${{ secrets.ZULIP_SITE }}
-          ZULIP_BOT_EMAIL: ${{ secrets.ZULIP_BOT_EMAIL }}
-          ZULIP_BOT_API_KEY: ${{ secrets.ZULIP_BOT_API_KEY }}
-          ZULIP_STREAM: ${{ vars.ZULIP_STREAM || 'NEPs' }}
-          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
-          ANNOUNCE_WEBHOOK_URL: ${{ secrets.ANNOUNCE_WEBHOOK_URL }}
+        id: notice
         with:
           script: |
             const pr = context.payload.pull_request;
@@ -59,80 +53,77 @@ jobs:
             }
             const nepLabel = nepNums.map((n) => `NEP-${n}`).join(', ');
             const isLastCall = context.payload.action === 'labeled';
-            const subject = isLastCall
-              ? `[${nepLabel} Last Call] ${pr.title}`
-              : isNew
-                ? `[New ${nepLabel}] ${pr.title}`
-                : `[${nepLabel} Update] ${pr.title}`;
-            const lead = isLastCall
-              ? `${isNew ? '' : 'Update to '}**${nepLabel}** entered **Last Call** (3 business days to raise a blocking objection):`
-              : isNew
-                ? `**${nepLabel}** is ready for review:`
-                : `Update to **${nepLabel}** is ready for review:`;
-            const body = [
-              lead,
-              '',
-              `- **Title:** ${pr.title}`,
-              `- **Author:** @${pr.user.login}`,
-              `- **PR:** ${pr.html_url}`,
-            ].join('\n');
+            const phase = isLastCall ? 'Last Call (3 business days)' : 'Ready for review';
+            core.setOutput('topic', nepLabel.slice(0, 60));
+            core.setOutput('subject', `[${nepLabel}] ${phase}`);
+            core.setOutput('url', pr.html_url);
 
-            let sent = 0;
+      # Never check out the PR or interpolate contributor text into a privileged step.
+      - name: Notify Zulip
+        if: steps.notice.outputs.url != ''
+        env:
+          ZULIP_BOT_EMAIL: ${{ secrets.ZULIP_BOT_EMAIL }}
+          ZULIP_BOT_API_KEY: ${{ secrets.ZULIP_BOT_API_KEY }}
+          ZULIP_STREAM: ${{ vars.ZULIP_STREAM || 'NEPs' }}
+          TOPIC: ${{ steps.notice.outputs.topic }}
+          SUBJECT: ${{ steps.notice.outputs.subject }}
+          PR_URL: ${{ steps.notice.outputs.url }}
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import base64, http.client, json, urllib.parse
 
-            if (process.env.ZULIP_SITE && process.env.ZULIP_BOT_EMAIL && process.env.ZULIP_BOT_API_KEY) {
-              const auth = Buffer.from(`${process.env.ZULIP_BOT_EMAIL}:${process.env.ZULIP_BOT_API_KEY}`).toString('base64');
-              const hasPrefix = nepNums.length === 1 && new RegExp(`^NEP-0*${nepNums[0]}\\b`, 'i').test(pr.title);
-              const rawTopic = hasPrefix ? pr.title : `${nepLabel}: ${pr.title}`;
-              const topic = rawTopic.slice(0, 60);
-              const params = new URLSearchParams({
-                type: 'stream',
-                to: process.env.ZULIP_STREAM,
-                topic,
-                content: body,
-              });
-              const res = await fetch(`${process.env.ZULIP_SITE.replace(/\/$/, '')}/api/v1/messages`, {
-                method: 'POST',
-                headers: {
-                  Authorization: `Basic ${auth}`,
-                  'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: params.toString(),
-              });
-              if (!res.ok) throw new Error(`Zulip post failed (${res.status}): ${await res.text()}`);
-              sent++;
-            }
+          env = os.environ
+          if not (env['ZULIP_BOT_EMAIL'] and env['ZULIP_BOT_API_KEY']):
+              raise SystemExit('Zulip bot missing. Post the notice manually.')
+          credentials = f"{env['ZULIP_BOT_EMAIL']}:{env['ZULIP_BOT_API_KEY']}"
+          token = base64.b64encode(credentials.encode()).decode()
+          data = urllib.parse.urlencode(dict(
+              type='stream', to=env['ZULIP_STREAM'], topic=env['TOPIC'],
+              content=f"{env['SUBJECT']}\n{env['PR_URL']}",
+          ))
+          conn = http.client.HTTPSConnection('near.zulipchat.com', timeout=20)
+          conn.request('POST', '/api/v1/messages', data, {
+              'Authorization': 'Basic ' + token,
+              'Content-Type': 'application/x-www-form-urlencoded',
+          })
+          response = conn.getresponse()
+          if response.status != 200 or json.load(response).get('result') != 'success':
+              raise SystemExit(f'Zulip delivery failed ({response.status}).')
+          PYTHON
 
-            if (process.env.BUTTONDOWN_API_KEY) {
-              const res = await fetch('https://api.buttondown.com/v1/emails', {
-                method: 'POST',
-                headers: {
-                  Authorization: `Token ${process.env.BUTTONDOWN_API_KEY}`,
-                  'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ subject, body, status: 'about_to_send' }),
-              });
-              if (!res.ok) throw new Error(`Buttondown post failed (${res.status}): ${await res.text()}`);
-              sent++;
-            }
+      - name: Notify Google Group
+        if: "!cancelled() && steps.notice.outputs.url != ''"
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT || '465' }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          ANNOUNCE_EMAIL: ${{ vars.ANNOUNCE_EMAIL }}
+          SUBJECT: ${{ steps.notice.outputs.subject }}
+          PR_URL: ${{ steps.notice.outputs.url }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, smtplib, ssl
+          from email.message import EmailMessage
 
-            if (process.env.ANNOUNCE_WEBHOOK_URL) {
-              const res = await fetch(process.env.ANNOUNCE_WEBHOOK_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  event: isLastCall ? 'last-call' : 'review',
-                  pr_number: pr.number,
-                  title: pr.title,
-                  author: pr.user.login,
-                  url: pr.html_url,
-                  subject,
-                  body,
-                }),
-              });
-              if (!res.ok) throw new Error(`Announce webhook failed (${res.status}): ${await res.text()}`);
-              sent++;
-            }
-
-            if (sent === 0) {
-              core.info('No notification secrets configured; skipping.');
-            }
+          env = os.environ
+          if not all(env[k] for k in ('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'ANNOUNCE_EMAIL')):
+              print('::warning::A group manager must email the notice manually.')
+              raise SystemExit(0)
+          msg = EmailMessage()
+          msg['From'], msg['To'] = env['SMTP_FROM'], env['ANNOUNCE_EMAIL']
+          msg['Subject'] = env['SUBJECT']
+          msg.set_content(f"{env['SUBJECT']}\n\nJoin the discussion on GitHub: {env['PR_URL']}")
+          port = int(env['SMTP_PORT'])
+          tls = ssl.create_default_context()
+          if port == 465:
+              client = smtplib.SMTP_SSL(env['SMTP_HOST'], port, timeout=20, context=tls)
+          else:
+              client = smtplib.SMTP(env['SMTP_HOST'], port, timeout=20)
+              client.starttls(context=tls)
+          with client:
+              client.login(env['SMTP_USER'], env['SMTP_PASS'])
+              client.send_message(msg)
+          PYTHON
