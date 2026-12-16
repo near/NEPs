@@ -1,4 +1,4 @@
-name: Notify NEP Channels
+name: Announce NEPs on Zulip
 
 on:
   pull_request_target:
@@ -90,40 +90,4 @@ jobs:
           response = conn.getresponse()
           if response.status != 200 or json.load(response).get('result') != 'success':
               raise SystemExit(f'Zulip delivery failed ({response.status}).')
-          PYTHON
-
-      - name: Notify Google Group
-        if: "!cancelled() && steps.notice.outputs.url != ''"
-        env:
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT || '465' }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          SMTP_FROM: ${{ secrets.SMTP_FROM }}
-          ANNOUNCE_EMAIL: ${{ vars.ANNOUNCE_EMAIL }}
-          SUBJECT: ${{ steps.notice.outputs.subject }}
-          PR_URL: ${{ steps.notice.outputs.url }}
-        run: |
-          python3 - <<'PYTHON'
-          import os, smtplib, ssl
-          from email.message import EmailMessage
-
-          env = os.environ
-          if not all(env[k] for k in ('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'ANNOUNCE_EMAIL')):
-              print('::warning::A group manager must email the notice manually.')
-              raise SystemExit(0)
-          msg = EmailMessage()
-          msg['From'], msg['To'] = env['SMTP_FROM'], env['ANNOUNCE_EMAIL']
-          msg['Subject'] = env['SUBJECT']
-          msg.set_content(f"{env['SUBJECT']}\n\nJoin the discussion on GitHub: {env['PR_URL']}")
-          port = int(env['SMTP_PORT'])
-          tls = ssl.create_default_context()
-          if port == 465:
-              client = smtplib.SMTP_SSL(env['SMTP_HOST'], port, timeout=20, context=tls)
-          else:
-              client = smtplib.SMTP(env['SMTP_HOST'], port, timeout=20)
-              client.starttls(context=tls)
-          with client:
-              client.login(env['SMTP_USER'], env['SMTP_PASS'])
-              client.send_message(msg)
           PYTHON
