@@ -16,6 +16,6 @@ This repository hosts specifications and standards for the NEAR ecosystem: core 
 ## How to Submit a NEP (4 Rules)
 
 1. **Open a PR:** Copy [nep-0000-template.md](nep-0000-template.md) to `neps/nep-0000.md`, open a PR, and rename the file to your PR number (`neps/nep-XXXX.md`). Check the **Client Impact** boxes (tag `@near/devex` if any apply) and mark Ready for Review.
-2. **Get 1 expert approval:** All technical discussion happens in the PR. Get approval from one independent domain expert (no working groups, no voting calls). Changes to NEP-1 itself require the additional approvals in [Rule 2](neps/nep-0001.md#2-get-1-expert-approval).
+2. **Get two expert approvals.** Ask two independent domain experts to review the PR in parallel. Changes to NEP-1 itself also require DevEx approval under [Rule 2](neps/nep-0001.md#2-get-two-expert-approvals).
 3. **Add `last-call` (3 business days):** Once approved and CI is green, apply the `last-call` label. The window starts when the Last Call announcement appears in Zulip `#NEPs`.
-4. **Merge by default:** After 3 business days with no blocking objection, a DevEx maintainer other than the expert checks the process and merges the PR as `Final`. Errata, typos, and post-disclosure security updates merge immediately after 1 approval.
+4. **Merge by default:** After 3 business days with no blocking objection, a DevEx maintainer who was not one of the two expert reviewers checks the process and merges the PR as `Final`. Errata, typos, and post-disclosure security updates merge immediately after 1 approval.
