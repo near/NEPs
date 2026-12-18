@@ -3,12 +3,11 @@ NEP: 671
 Title: Sealed Transferable Token
 Authors: Success Aje (@successaje)
 Status: Draft
-DiscussionsTo: https://github.com/near/NEPs/discussions/670
-Type: Contract Standard
+Type: Contract
 Requires: 171, 177, 181, 297
 Version: 1.0.0
 Created: 2026-12-09
-LastUpdated: 2026-12-09
+LastUpdated: 2026-12-18
 ---
 
 ## Summary
@@ -23,6 +22,18 @@ moves what the token controls: none exists, and none can be asked for until the 
 This NEP standardizes the rule, the one view a receiver needs, the events that record a token's life,
 and the check a receiver runs before accepting one. It is written from a contract that is deployed
 and locked on both networks, and the reference implementation conforms as deployed.
+
+## Client Impact
+
+- [ ] New or changed VM host functions
+- [ ] Transaction, action, receipt, account ID, or key/signature format changes
+- [ ] Public JSON-RPC endpoints, schemas, or error variants
+- [x] SDK (`near-sdk-rs`), client (`near-kit`, `near-api-js`, `py-near`), wallet, or indexer changes
+- [ ] None (protocol-internal or documentation only)
+
+A contract standard: nothing changes in the protocol, the RPC or any SDK. Wallets, marketplaces and
+indexers that want to show whether a token is safe to accept read one view and three events; those
+that don't still show and transfer it as an NEP-171 token.
 
 ## Motivation
 
@@ -237,7 +248,9 @@ If all three hold, no one who held the token before can sign for what it control
   [Bakeoff](https://github.com/successaje/bakeoff), by the same author. Each needs nothing beyond
   NEP-171's receiver interface, and none can open a token it holds, so none can drain it.
 
-## Security Implications
+## Security & Backwards Compatibility
+
+### Security
 
 The rules leave three things to trust:
 
@@ -270,7 +283,26 @@ Other considerations:
   not that the addresses are secret.
 - **The `nft_transfer_call` window.** Covered in step 3 of the receiver's check.
 
-## Alternatives
+### Limits
+
+- No approvals, so marketplaces built on NEP-178 can't list sealed tokens without an escrow contract.
+- Every transfer is public on NEAR.
+- Withdrawals depend on the signer being available.
+- Locked contracts can't be patched: a fix ships as a new contract and a new version.
+
+### Backwards compatibility
+
+The token is an NEP-171 token: wallets and indexers that read NEP-171, NEP-177 and NEP-181 show and
+transfer it as they do any other. Two differences:
+
+- **`nft_resolve_transfer` doesn't return an opened token.** NEP-171 says a token MUST be returned to
+  its owner when the receiver asks, and the transfer MUST be reverted if the chain fails. Under rule
+  2, if the receiver opened the token during `nft_on_transfer`, it keeps it. Returning an opened token
+  would be a change of holder for a token that may already have signed, which is exactly what this
+  standard prevents. A receiver can only end up keeping a token it chose to open.
+- **Transfers carrying an `approval_id` fail** (rule 5).
+
+## Alternatives Considered
 
 - **Two views, `seal_status` and `signatures_requested`.** One view returns both from the same block,
   so a reader can't get one answer from before a `break_seal` and the other from after.
@@ -292,11 +324,15 @@ Other considerations:
 - **Approvals (NEP-178).** Marketplaces use them to transfer on a seller's behalf. Here an approval
   would be a second key to the token. Sales go through contracts that hold the token, or through
   NEAR Intents.
+- **A protocol fee in the token contract.** It would be charged on every transfer by every
+  integrator. Fees belong in the contracts built on top, where using them is a choice.
+- **Fractional tokens.** Tokens are whole: part of a token's assets can't change hands without
+  opening it. Products that need set amounts can mint tokens in set sizes.
 - **Token-bound accounts (ERC-6551).** An NFT that owns an account passes on control, and its
   specification leaves fraud prevention to marketplaces. The seal puts it inside the token, and the
   token can control assets on chains other than its own.
 
-## Future possibilities
+### Left for later versions
 
 - **More chains.** Rules 6 and 7 apply per chain: each new chain needs a typed withdrawal method whose
   payload the contract builds.
@@ -310,77 +346,33 @@ Other considerations:
 - **Post-quantum holders.** The holder is a NEAR account, which can already use a post-quantum access
   key. The signatures over other chains' assets are only as strong as the signer's scheme.
 
-## Consequences
+## Changelog
 
-### Positive
+### 1.0.0 - Initial Version
+
+> Draft, opened 9 December 2026; not yet reviewed. The author's summary so far, for reviewers to
+> revise.
+
+#### Benefits
 
 - Any wallet, marketplace or agent can tell whether a token is safe to accept from one view call,
   for any conforming contract.
 - Native assets on other chains can change hands, be escrowed and be settled as NEAR transactions.
 - Holding contracts (escrow, lending, prizes) need no special trust: they can't open what they hold.
 
-### Neutral
-
-- No protocol fee in the token contract. A fee there would be charged on every transfer of every
-  integrator; fees belong in the contracts built on top, where using them is a choice.
-- Tokens are whole: part of a token's assets can't change hands without opening it. Products that
-  need set amounts can mint tokens in set sizes.
-
-### Negative
-
-- No approvals, so marketplaces built on NEP-178 can't list sealed tokens without an escrow contract.
-- Every transfer is public on NEAR.
-- Withdrawals depend on the signer being available.
-- Locked contracts can't be patched: a fix ships as a new contract and a new version.
-
-### Backwards Compatibility
-
-The token is an NEP-171 token: wallets and indexers that read NEP-171, NEP-177 and NEP-181 show and
-transfer it as they do any other. Two differences:
-
-- **`nft_resolve_transfer` doesn't return an opened token.** NEP-171 says a token MUST be returned to
-  its owner when the receiver asks, and the transfer MUST be reverted if the chain fails. Under rule
-  2, if the receiver opened the token during `nft_on_transfer`, it keeps it. Returning an opened token
-  would be a change of holder for a token that may already have signed, which is exactly what this
-  standard prevents. A receiver can only end up keeping a token it chose to open.
-- **Transfers carrying an `approval_id` fail** (rule 5).
-
-## Unresolved Issues
-
-- **The view's name.** The reference implementation calls it `vault`, which clashes with NEP-621's
-  vocabulary. Should the standard require a neutral name (for example `sealed_token`) and accept
-  `vault` from contracts already locked?
-- **The events' `standard` string.** Locked contracts emit `"bearer"`. Should the NEP define its own
-  string (for example `"nep<number>"`), with indexers accepting both?
-- **A required metadata field.** Should NEP-177 `extra` with the state be required rather than
-  recommended, so wallets that read only metadata can show the seal?
-- **`signatures_requested` as u32.** Enough for any realistic token, but a later version could widen
-  it.
-- **Out of scope:** how assets get into a token, how a sale is paid for, and how a client presents
-  the check.
-
-## Changelog
-
-### 1.0.0 - Initial Version
-
-> Placeholder for the context about when and who approved this NEP version.
-
-#### Benefits
-
-> List of benefits filled by the Subject Matter Experts while reviewing this version:
-
-- Benefit 1
-- Benefit 2
-
 #### Concerns
 
-> Template for Subject Matter Experts review for this version:
 > Status: New | Ongoing | Resolved
 
 |   # | Concern | Resolution | Status |
 | --: | :------ | :--------- | -----: |
-|   1 |         |            |        |
-|   2 |         |            |        |
+|   1 | The view's name: the reference implementation calls it `vault`, which clashes with NEP-621's vocabulary. Require a neutral name (for example `sealed_token`) and accept `vault` from contracts already locked? | | New |
+|   2 | The events' `standard` string: locked contracts emit `"bearer"`. Define `"nep671"`, with indexers accepting both? | | New |
+|   3 | Should NEP-177 `extra` with the state be required rather than recommended, so wallets that read only metadata can show the seal? | | New |
+|   4 | `signatures_requested` is a u32: enough for any realistic token, but a later version could widen it. | | New |
+
+Out of scope: how assets get into a token, how a sale is paid for, and how a client presents the
+check.
 
 ## Copyright
 
