@@ -1,0 +1,27 @@
+name: Stale PRs
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  pull-requests: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v9
+        with:
+          days-before-issue-stale: -1
+          days-before-pr-stale: 76
+          days-before-pr-close: 14
+          exempt-pr-labels: "last-call,pinned"
+          stale-pr-label: "stale"
+          stale-pr-message: >-
+            This PR has had no activity for 76 days. Under NEP-1, inactive PRs close
+            automatically after 90 days; comment or push a commit within 14 days to keep it open.
+          close-pr-message: >-
+            Closing after 90 days of inactivity per NEP-1. You can reopen this PR anytime
+            and keep the same NEP number.
