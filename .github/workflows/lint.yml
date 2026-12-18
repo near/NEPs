@@ -5,39 +5,45 @@ on:
     branches: [master, main]
   merge_group:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}-${{ github.workflow }}
   cancel-in-progress: true
 
 jobs:
-  markdown-lint:
-    name: markdown-lint
+  markdown:
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [markdown-lint, markdown-link-check]
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # lint only changed files
-      - uses: tj-actions/changed-files@v46
-        id: changed-files
-        with:
-          files: "**/*.md"
-          separator: ","
-      - uses: DavidAnson/markdownlint-cli2-action@v19
-        if: steps.changed-files.outputs.any_changed == 'true'
-        with:
-          config: .markdownlint.json
-          globs: |
-            ${{ steps.changed-files.outputs.all_changed_files }}
-          separator: ","
-
-  markdown-link-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@master
-      - uses: gaurav-nelson/github-action-markdown-link-check@v1
-        with:
-          use-quiet-mode: "yes"
-          #        use-verbose-mode: 'yes'
-          config-file: ".mlc_config.json"
-          folder-path: "neps"
+          persist-credentials: false
+      - name: Check changed Markdown files
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          CHECK: ${{ matrix.check }}
+        run: |
+          git diff --name-only -z --diff-filter=ACMR "$BASE" HEAD -- '*.md' > "$RUNNER_TEMP/markdown"
+          files=()
+          while IFS= read -r -d '' path; do
+            if [[ -f "$path" && ! -L "$path" ]]; then
+              files+=("./$path")
+            fi
+          done < "$RUNNER_TEMP/markdown"
+          if (( ${#files[@]} == 0 )); then
+            echo "No Markdown files changed."
+            exit 0
+          fi
+          if [[ "$CHECK" == markdown-lint ]]; then
+            npx --yes --ignore-scripts markdownlint-cli2@0.18.1 --config .markdownlint.json "${files[@]/#/:}"
+          else
+            npx --yes --ignore-scripts markdown-link-check@3.14.1 --quiet --config .mlc_config.json "${files[@]}"
+          fi
